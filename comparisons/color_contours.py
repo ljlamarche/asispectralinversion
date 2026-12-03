@@ -495,7 +495,7 @@ def plot_contours(
             )
         else:
             regridded = regridded - background
-        # Keep every camera's full valid footprint and its own normalization.
+        # Keep every camera's full valid footpoint and its own normalization.
         # There is deliberately no shared ownership mask or composite image.
         products[camera], scale = normalize(regridded)
         metadata[camera] = (selected, background, sigma, scale)

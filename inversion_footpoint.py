@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample GNEISS inversion products at rocket magnetic footprints.
+"""Sample GNEISS inversion products at rocket magnetic footpoints.
 
 This is the inversion-product analogue of asi_mapping/scripts/
 traj_brightness_series.py.  It uses the times already present in a GNEISS
@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/mplconfig")
@@ -45,7 +46,7 @@ from asi_shared.trajectory import (  # noqa: E402
 DEFAULT_INPUT = (
     PROJECT_ROOT
     / "outputs"
-    / "gneiss_rgb_102400_102900_step0.9s.h5"
+    / "gneiss_rg_101900_102848_step0.9s_fixed_ownership.h5"
 )
 
 PRODUCTS = {
@@ -73,8 +74,11 @@ def open_inversion(path):
     """Open an HDF5 or legacy NPZ inversion without loading its cubes eagerly."""
     if h5py.is_hdf5(path):
         source = h5py.File(path, "r")
-        required = {"time_iso", "gridlat", "gridlon", "completed", "combined"}
+        time_key = "time_utc" if "time_utc" in source else "time_iso"
+        required = {"gridlat", "gridlon", "completed", "combined"}
         missing = sorted(required - set(source.keys()))
+        if time_key not in source:
+            missing.append("time_utc or time_iso")
         if missing:
             source.close()
             raise ValueError("HDF5 input is missing: " + ", ".join(missing))
@@ -90,7 +94,7 @@ def open_inversion(path):
         if time_indices.size == 0:
             source.close()
             raise ValueError("HDF5 input contains no completed inversions")
-        all_times = [iso_to_datetime(value) for value in source["time_iso"][:]]
+        all_times = [iso_to_datetime(value) for value in source[time_key][:]]
         times = [all_times[index] for index in time_indices]
         mapping_altitude_km = float(source.attrs["common_mapping_altitude_km"])
         return {
@@ -191,7 +195,7 @@ def sample_nearest_cells(
     neighbors,
     maximum_nearest_distance_km,
 ):
-    """Average the nearest valid cells, provided the footprint is on the grid."""
+    """Average the nearest valid cells, provided the footpoint is on the grid."""
     valid = np.isfinite(values) & np.isfinite(gridlat) & np.isfinite(gridlon)
     if not np.any(valid) or target_lat is None or target_lon is None:
         return None
@@ -214,7 +218,7 @@ def sample_nearest_cells(
             "row": int(rows[nearest[0]]),
             "column": int(columns[nearest[0]]),
             "cell_count": 0,
-            "outside_footprint": True,
+            "outside_footpoint": True,
         }
 
     selected_values = values[valid][nearest]
@@ -226,7 +230,7 @@ def sample_nearest_cells(
         "row": int(rows[nearest[0]]),
         "column": int(columns[nearest[0]]),
         "cell_count": int(nearest.size),
-        "outside_footprint": False,
+        "outside_footpoint": False,
     }
 
 
@@ -256,7 +260,7 @@ def write_hdf5(
     path.parent.mkdir(parents=True, exist_ok=True)
     string_dtype = h5py.string_dtype("utf-8")
     with h5py.File(path, "w") as h5:
-        h5.attrs["format"] = "inversion_trajectory_footprint_series"
+        h5.attrs["format"] = "inversion_trajectory_footpoint_series"
         h5.attrs["schema_version"] = "1.0"
         h5.attrs["mission"] = "GNEISS"
         h5.attrs["source_inversion_file"] = str(input_path.resolve())
@@ -280,8 +284,8 @@ def write_hdf5(
             group = rockets_group.create_group(rocket)
             group.attrs["label"] = result["label"]
             group.attrs["source_trajectory_file"] = result["trajectory_file"]
-            compressed_dataset(group, "footprint_latitude_deg", result["footprint_lat"], "degrees_north")
-            compressed_dataset(group, "footprint_longitude_deg", result["footprint_lon"], "degrees_east")
+            compressed_dataset(group, "footpoint_latitude_deg", result["footpoint_lat"], "degrees_north")
+            compressed_dataset(group, "footpoint_longitude_deg", result["footpoint_lon"], "degrees_east")
             compressed_dataset(group, "geodetic_latitude_deg", result["geodetic_lat"], "degrees_north")
             compressed_dataset(group, "geodetic_longitude_deg", result["geodetic_lon"], "degrees_east")
             compressed_dataset(group, "geodetic_altitude_km", result["geodetic_alt"], "km")
@@ -296,8 +300,8 @@ def write_hdf5(
                 compressed_dataset(product_group, "nearest_row", samples["row"])
                 compressed_dataset(product_group, "nearest_column", samples["column"])
                 compressed_dataset(product_group, "cell_count", samples["cell_count"])
-                compressed_dataset(product_group, "outside_footprint", samples["outside_footprint"])
-    print(f"Wrote {path}")
+                compressed_dataset(product_group, "outside_footpoint", samples["outside_footpoint"])
+    print(f"Wrote {path}", flush=True)
 
 
 def plot_results(path, times, product_info, rocket_results):
@@ -312,12 +316,12 @@ def plot_results(path, times, product_info, rocket_results):
         axis.grid(alpha=0.3)
         axis.legend()
     axes[-1].set_xlabel("UTC")
-    fig.suptitle("GNEISS inversion values at 110 km rocket magnetic footprints")
+    fig.suptitle("GNEISS inversion values at 110 km rocket magnetic footpoints")
     fig.autofmt_xdate()
     fig.tight_layout()
     fig.savefig(path, dpi=160)
     plt.close(fig)
-    print(f"Wrote {path}")
+    print(f"Wrote {path}", flush=True)
 
 
 def main():
@@ -335,6 +339,8 @@ def main():
         parser.error("--neighbors must be at least 1")
     if not args.input.exists():
         parser.error(f"input file does not exist: {args.input}")
+    started = time.monotonic()
+    print(f"Opening inversion: {args.input}", flush=True)
     run_config = load_config(project_root=PROJECT_ROOT)
 
     try:
@@ -349,6 +355,10 @@ def main():
     mapping_altitude_km = inversion["mapping_altitude_km"]
     product_info = inversion["product_info"]
     products = inversion["products"]
+    print(
+        f"Loaded {len(times)} completed timestamps: {times[0].isoformat()} to "
+        f"{times[-1].isoformat()} UTC; {len(products)} products", flush=True,
+    )
 
     sample_product = next(iter(products.values()))
     if sample_product.ndim != 3:
@@ -362,7 +372,7 @@ def main():
     if not np.isclose(mapping_altitude_km, 110.0):
         source.close()
         raise ValueError(
-            f"Trajectory helper maps green footprints to 110 km, but input uses {mapping_altitude_km:g} km"
+            f"Trajectory helper maps green footpoints to 110 km, but input uses {mapping_altitude_km:g} km"
         )
 
     spacing_km = grid_spacing_km(gridlat, gridlon)
@@ -386,58 +396,82 @@ def main():
                 f"trajectory {rocket} is not configured or does not exist; "
                 "set it under [trajectories] in config.toml"
             )
+        print(f"36.{rocket}: building trajectory lookup", flush=True)
         lookup = build_traj_lookup(str(trajectory_path), color="green")
         window_start, window_end = rocket_time_window_datetimes(rocket)
+        eligible = sum(window_start <= timestamp <= window_end for timestamp in times)
+        print(
+            f"36.{rocket}: flight window {window_start.isoformat()} to "
+            f"{window_end.isoformat()} UTC; {eligible}/{len(times)} timestamps in window",
+            flush=True,
+        )
+        last_progress = time.monotonic()
+        sampled = 0
         result = {
             "label": label,
             "trajectory_file": Path(trajectory_path).name,
-            "footprint_lat": [], "footprint_lon": [],
+            "footpoint_lat": [], "footpoint_lon": [],
             "geodetic_lat": [], "geodetic_lon": [], "geodetic_alt": [],
             "products": {
                 name: {field: [] for field in (
                     "value", "standard_deviation", "closest_distance_km",
                     "mean_distance_km", "row", "column", "cell_count",
-                    "outside_footprint",
+                    "outside_footpoint",
                 )}
                 for name in product_info
             },
         }
-        for time_index, timestamp in zip(time_indices, times):
+        for processed, (time_index, timestamp) in enumerate(zip(time_indices, times), 1):
             in_window = window_start <= timestamp <= window_end
             lookup_time = time_argument(timestamp)
-            footprint = lookup_traj_position(lookup, lookup_time) if in_window else (None, None)
+            footpoint = lookup_traj_position(lookup, lookup_time) if in_window else (None, None)
             geodetic = lookup_traj_geodetic_position(lookup, lookup_time) if in_window else (None, None, None)
-            footprint_lat, footprint_lon = footprint
-            result["footprint_lat"].append(np.nan if footprint_lat is None else footprint_lat)
-            result["footprint_lon"].append(np.nan if footprint_lon is None else footprint_lon)
+            footpoint_lat, footpoint_lon = footpoint
+            result["footpoint_lat"].append(np.nan if footpoint_lat is None else footpoint_lat)
+            result["footpoint_lon"].append(np.nan if footpoint_lon is None else footpoint_lon)
             for target, value in zip(("geodetic_lat", "geodetic_lon", "geodetic_alt"), geodetic):
                 result[target].append(np.nan if value is None else value)
+            has_footpoint = (
+                in_window and footpoint_lat is not None and footpoint_lon is not None
+                and np.isfinite(footpoint_lat) and np.isfinite(footpoint_lon)
+            )
             for product_name, values in products.items():
-                sample = sample_nearest_cells(
-                    values[time_index], gridlat, gridlon,
-                    footprint_lat, footprint_lon, args.neighbors, maximum_distance_km,
-                )
+                sample = None
+                if has_footpoint:
+                    sample = sample_nearest_cells(
+                        values[time_index], gridlat, gridlon,
+                        footpoint_lat, footpoint_lon, args.neighbors, maximum_distance_km,
+                    )
                 if sample is None:
                     sample = {
                         "value": np.nan, "standard_deviation": np.nan,
                         "closest_distance_km": np.nan, "mean_distance_km": np.nan,
                         "row": -1, "column": -1, "cell_count": 0,
-                        "outside_footprint": True,
+                        "outside_footpoint": True,
                     }
                 for field, value in sample.items():
                     result["products"][product_name][field].append(value)
-        for name in ("footprint_lat", "footprint_lon", "geodetic_lat", "geodetic_lon", "geodetic_alt"):
+            sampled += int(has_footpoint)
+            now = time.monotonic()
+            if now - last_progress >= 10 or processed == len(times):
+                print(
+                    f"36.{rocket}: processed {processed}/{len(times)} timestamps; "
+                    f"sampled {sampled}; elapsed {now - started:.1f}s", flush=True,
+                )
+                last_progress = now
+        for name in ("footpoint_lat", "footpoint_lon", "geodetic_lat", "geodetic_lon", "geodetic_alt"):
             result[name] = np.asarray(result[name], dtype=float)
         for samples in result["products"].values():
             for field, values in samples.items():
-                dtype = bool if field == "outside_footprint" else int if field in {"row", "column", "cell_count"} else float
+                dtype = bool if field == "outside_footpoint" else int if field in {"row", "column", "cell_count"} else float
                 samples[field] = np.asarray(values, dtype=dtype)
         rocket_results[rocket] = result
     source.close()
 
-    output = args.output or args.input.with_name(args.input.stem + "_footprints.h5")
+    output = args.output or args.input.with_name(args.input.stem + "_footpoints.h5")
     if output.suffix.lower() not in {".h5", ".hdf5"}:
         output = output.with_suffix(".h5")
+    print(f"Writing footpoint results: {output}", flush=True)
     write_hdf5(
         output, args.input, times, mapping_altitude_km, args.neighbors,
         spacing_km, product_info, rocket_results,
@@ -447,7 +481,7 @@ def main():
 
     for rocket, result in rocket_results.items():
         valid = np.isfinite(result["products"][next(iter(product_info))]["value"])
-        print(f"36.{rocket}: {np.count_nonzero(valid)}/{len(times)} in-footprint samples")
+        print(f"36.{rocket}: {np.count_nonzero(valid)}/{len(times)} in-footpoint samples")
 
 
 if __name__ == "__main__":

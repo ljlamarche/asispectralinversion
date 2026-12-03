@@ -40,20 +40,26 @@ def blue_stack_catalog(directory, date, *, verified_stale_filter=None):
 
 
 def coadd_blue_frames(catalog, target, count, read_frame):
-    """Average nearest frames, rejecting gaps; use the shared blue exposure."""
+    """Average nearest available frames without a time-distance cutoff.
+
+    Requests in gaps or outside coverage use the nearest stack endpoints.
+    Returned frame timestamps retain their actual acquisition times.
+    """
     if count < 1:
         raise ValueError('Frame count must be positive')
     candidates = []
     for stack in catalog:
+        if stack['count'] < 1:
+            continue
         cadence = stack['cadence']
         center = round((target - stack['start']).total_seconds() / cadence)
+        center = min(max(center, 0), stack['count'] - 1)
         for index in range(max(0, center-count), min(stack['count'], center+count+1)):
             timestamp = stack['start'] + dt.timedelta(seconds=index*cadence)
             offset = abs((timestamp-target).total_seconds())
-            if offset <= count*cadence:
-                candidates.append((offset, timestamp, stack['path'], index, EXPOSURE_TIME_S_BY_COLOR['blue'], cadence))
+            candidates.append((offset, timestamp, stack['path'], index, EXPOSURE_TIME_S_BY_COLOR['blue'], cadence))
     selected = sorted(candidates)[:count]
-    if len(selected) != count or selected[0][0] > selected[0][5]:
+    if len(selected) != count:
         raise ValueError(f'Insufficient blue coverage near {target.isoformat()} UTC')
     selected.sort(key=lambda item: item[1])
     return (np.mean([read_frame(item[2], item[3]) for item in selected], axis=0),

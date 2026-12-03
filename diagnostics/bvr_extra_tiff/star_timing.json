@@ -1,0 +1,164 @@
+{
+  "method": "Linear extrapolation of 12 star centroids from first seven known 100-frame means; approximate timing only",
+  "stars": [
+    {
+      "known_xy": [
+        385.2759196695785,
+        247.1273816075167
+      ],
+      "extra_xy": [
+        384.52139826192746,
+        242.3420380068994
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:53.009594",
+      "offset_seconds": -411.6015593921057,
+      "perpendicular_residual_px": 0.15898398749895187
+    },
+    {
+      "known_xy": [
+        318.68059311463855,
+        314.7818163699309
+      ],
+      "extra_xy": [
+        319.6980318311315,
+        311.44613026181844
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:34.760867",
+      "offset_seconds": -429.8502863529843,
+      "perpendicular_residual_px": 0.1312632793571577
+    },
+    {
+      "known_xy": [
+        428.89513183843104,
+        210.99167648293746
+      ],
+      "extra_xy": [
+        426.9831518439387,
+        205.3474242618694
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:46.485409",
+      "offset_seconds": -418.1257438803875,
+      "perpendicular_residual_px": 0.23762934392654028
+    },
+    {
+      "known_xy": [
+        349.49678444733,
+        117.79717943693232
+      ],
+      "extra_xy": [
+        345.3966731093132,
+        113.96561108193066
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:45.349439",
+      "offset_seconds": -419.2617139891437,
+      "perpendicular_residual_px": 0.22295604181276982
+    },
+    {
+      "known_xy": [
+        205.4914037260197,
+        178.63188656681757
+      ],
+      "extra_xy": [
+        202.72560510822828,
+        178.58908475694759
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:39.995145",
+      "offset_seconds": -424.6160080723221,
+      "perpendicular_residual_px": 0.1634113062715408
+    },
+    {
+      "known_xy": [
+        358.5709651307564,
+        237.28631350177534
+      ],
+      "extra_xy": [
+        357.3995059026832,
+        233.03745037374125
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:48.172038",
+      "offset_seconds": -416.4391145450043,
+      "perpendicular_residual_px": 0.16206410576553443
+    },
+    {
+      "known_xy": [
+        183.13514247396645,
+        161.07125089010287
+      ],
+      "extra_xy": [
+        179.8345434080601,
+        161.77812580156242
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:43.189693",
+      "offset_seconds": -421.42146001834345,
+      "perpendicular_residual_px": 0.26314056967642885
+    },
+    {
+      "known_xy": [
+        367.3621993364842,
+        318.5924987043629
+      ],
+      "extra_xy": [
+        368.31742161843204,
+        313.88245428019246
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:38.168477",
+      "offset_seconds": -426.4426762651869,
+      "perpendicular_residual_px": 0.12208616081736097
+    },
+    {
+      "known_xy": [
+        193.69949801355145,
+        175.9226625472832
+      ],
+      "extra_xy": [
+        202.72560510822828,
+        178.58908475694759
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:42:38.182823",
+      "offset_seconds": 1313.5716702700554,
+      "perpendicular_residual_px": 3.19718142497498
+    },
+    {
+      "known_xy": [
+        326.25157695082476,
+        294.38171170611383
+      ],
+      "extra_xy": [
+        326.72628581686615,
+        290.90685156095736
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:56.761432",
+      "offset_seconds": -407.84972080698134,
+      "perpendicular_residual_px": 0.05519400422449424
+    },
+    {
+      "known_xy": [
+        231.09548403316333,
+        176.93282024870652
+      ],
+      "extra_xy": [
+        228.22615722265954,
+        175.96730338165713
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:20.594881",
+      "offset_seconds": -444.01627221120646,
+      "perpendicular_residual_px": 0.11310057819634332
+    },
+    {
+      "known_xy": [
+        246.81790258442894,
+        192.129230898826
+      ],
+      "extra_xy": [
+        244.41465328358524,
+        190.6190243591967
+      ],
+      "estimated_extra_midtime_utc": "2026-02-10T09:13:27.096037",
+      "offset_seconds": -437.5151163915924,
+      "perpendicular_residual_px": 0.07232605820401666
+    }
+  ],
+  "median_extra_midtime_utc": "2026-02-10T09:13:43.189693",
+  "star_estimate_spread_seconds": 10.24663979264319,
+  "accepted_stars": 11
+}

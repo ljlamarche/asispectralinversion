@@ -1,4 +1,4 @@
-"""Portable GNEISS CSV trajectory loading and magnetic-footprint lookup."""
+"""Portable GNEISS CSV trajectory loading and magnetic-footpoint lookup."""
 
 import csv
 import re

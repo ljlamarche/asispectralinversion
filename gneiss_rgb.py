@@ -13,9 +13,11 @@ snapshot mechanism can capture their globals and source code.
 """
 
 if __name__ == "__main__":
+    import time
+    run_started = time.perf_counter()
     # # GNEISS ARV/VEE/BVR RGB inversion
     # 
-    # Blue 427.8 nm constrains Q; the red/green ratio constrains E0 at that Q. All three mapped footprints are required for fixed site ownership. Missing or invalid owner data remain holes. Blue calibration is (background-subtracted mean counts / exposure seconds) × factor: ARV 100, VEE 40, BVR 10.
+    # Blue 427.8 nm constrains Q; the red/green ratio constrains E0 at that Q. All three mapped footpoints are required for fixed site ownership. Missing or invalid owner data remain holes. Blue calibration is (background-subtracted mean counts / exposure seconds) × factor: ARV 100, VEE 40, BVR 10.
     # 
     # All three sites use configured blue starmaps. ARV THA is user-verified 4278 Å despite stale 7774 Å log labels; both reported and verified wavelengths are recorded in output metadata. Blue exposure comes from shared calibration constants; cadence comes from sidecar logs. Outputs use a separate gneiss_rgb filename; gneiss.ipynb retains RG processing.
     # 
@@ -111,7 +113,7 @@ if __name__ == "__main__":
         for site in sites
     }
     channels = ('red', 'green', 'blue')
-    frames_to_coadd = 3
+    frames_to_coadd = {'red': 1, 'green': 3, 'blue': 1}
     common_mapping_altitude_km = 110.0
     target_grid_spacing_km = run_config.target_grid_spacing_km
     decimation = run_config.decimation
@@ -142,7 +144,10 @@ if __name__ == "__main__":
     glow_root = run_config.paths.glow_root
 
     def parse_utc(value):
-        return dt.datetime.strptime(f'{date} {value}', '%Y%m%d %H:%M:%S')
+        return dt.datetime.strptime(
+            f'{date} {value}',
+            '%Y%m%d %H:%M:%S.%f' if '.' in value else '%Y%m%d %H:%M:%S',
+        )
 
     start_datetime = parse_utc(start)
     end_datetime = parse_utc(end)
@@ -157,8 +162,6 @@ if __name__ == "__main__":
         target_times.append(current)
         current += dt.timedelta(seconds=step_seconds)
 
-    print(f'{len(target_times)} inversions from {target_times[0]} through {target_times[-1]} UTC')
-    print(f'Target global-grid spacing: {target_grid_spacing_km:g} km; decimation={decimation}')
 
     # ## Site GLOW lookup tables
 
@@ -202,8 +205,6 @@ if __name__ == "__main__":
         return lookup
 
     lookup_by_site = {site: load_site_lookup(site) for site in sites}
-    for site, lookup in lookup_by_site.items():
-        print(site, 'GLOW params:', lookup['Params'][:8])
 
     # ## Camera geometry
 
@@ -277,7 +278,6 @@ if __name__ == "__main__":
     red_lat, red_lon = mapped_starmap(630.0)
     green_lat, green_lon = mapped_starmap(557.7)
     blue_lat, blue_lon = mapped_starmap(427.8)
-    print('Red starmap:', red_lat.shape, 'Green starmap:', green_lat.shape, 'Blue starmap:', blue_lat.shape)
 
     # Load the ARV/VEE/BVR red and green camera geometry.
     # Paths are explicit because the legacy asi_mapping loader does not include
@@ -392,16 +392,6 @@ if __name__ == "__main__":
                 'base': base_mask,
             }
 
-    for site in sites:
-        print(
-            site,
-            'red/green shapes:',
-            mapped_coordinates_by_site[site]['red'][0].shape,
-            mapped_coordinates_by_site[site]['green'][0].shape,
-            'valid native FOV pixels:',
-            f"red={np.count_nonzero(~native_masks_by_site[site]['red']['base']):,}",
-            f"green={np.count_nonzero(~native_masks_by_site[site]['green']['base']):,}",
-        )
 
     # ## Common grid and interpolation
 
@@ -479,9 +469,6 @@ if __name__ == "__main__":
         }
         for site in sites
     }
-    print('Global union grid:', gridlat.shape, 'Inversion grid:', decgridlat.shape)
-    print(f'Grid spacing ≈ {target_grid_spacing_km:g} km')
-    print('Fixed Apex reference time:', parse_utc(apex_reference_time), 'UTC')
 
     # ## Red/green frame loading and preprocessing
 
@@ -518,7 +505,6 @@ if __name__ == "__main__":
         for channel in ('red', 'green'):
             if not channel_files[site][channel]:
                 raise FileNotFoundError(f'No {site} {channel} TIFF stacks found for {date}')
-            print(f'{site} {channel}: {len(channel_files[site][channel])} TIFF stacks')
 
     def timestamp_from_filename(path):
         match = re.search(r'_(\d{8})_(\d{6})\.tiff?$', Path(path).name, re.IGNORECASE)
@@ -531,7 +517,6 @@ if __name__ == "__main__":
     tiff_catalog_cache = TiffPageCountCache(
         project_root / '.cache' / 'tiff_page_counts.json'
     )
-    print(f'TIFF page-count catalog: {tiff_catalog_cache.path}', flush=True)
 
     def stack_info(path, cadence_seconds):
         start_time = timestamp_from_filename(path)
@@ -550,8 +535,6 @@ if __name__ == "__main__":
         for site in sites
     }
 
-    print(f'TIFF catalog ready: {tiff_catalog_cache.hits} reused, '
-          f'{tiff_catalog_cache.misses} indexed.', flush=True)
 
     @functools.lru_cache(maxsize=None)
     def open_tiff_stack(path):
@@ -568,21 +551,22 @@ if __name__ == "__main__":
             return correct_detector_frame(tif.pages[index].asarray().astype(float), path)
 
     def coadd_closest_frames(site, channel, target_time):
+        frame_count = frames_to_coadd[channel]
         cadence = channel_cadence_seconds[channel]
         candidates = []
         for path, stack_start, _stack_end, page_count in stack_catalog[site][channel]:
             # Only indices near the target can be among the globally closest frames.
             center = round((target_time - stack_start).total_seconds() / cadence)
             nearby = range(
-                max(0, center - frames_to_coadd),
-                min(page_count, center + frames_to_coadd + 1),
+                max(0, center - frame_count),
+                min(page_count, center + frame_count + 1),
             )
             for index in nearby:
                 frame_time = stack_start + dt.timedelta(seconds=index * cadence)
                 candidates.append((abs(frame_time - target_time), frame_time, path, index))
-        if len(candidates) < frames_to_coadd:
+        if len(candidates) < frame_count:
             raise ValueError(f'Only {len(candidates)} {site} {channel} frames are available near {target_time.isoformat()} UTC')
-        selected = sorted(candidates, key=lambda item: (item[0], item[1]))[:frames_to_coadd]
+        selected = sorted(candidates, key=lambda item: (item[0], item[1]))[:frame_count]
         selected.sort(key=lambda item: item[1])
 
         images = [read_tiff_frame(path, index) for _offset, _time, path, index in selected]
@@ -636,11 +620,6 @@ if __name__ == "__main__":
             raise ValueError('Cannot calculate a percentile from an all-NaN image')
         return np.percentile(values, percentile)
 
-    print('Calibration factors (R s/count):')
-    for site in sites:
-        print(f"  {site}: {site_config[site]['calibration_r_s_per_count']}")
-    print('Exposure times (s):', dict(EXPOSURE_TIME_S_BY_COLOR))
-    print('Blue exposure uses asi_shared.calibration.EXPOSURE_TIME_S_BY_COLOR; logs supply frame timing only.')
 
     # ## Blue acquisition logs
 
@@ -660,7 +639,7 @@ if __name__ == "__main__":
         channel_lat, channel_lon, coordinate_valid, _points = channel_starmaps_by_site[site][channel]
         if channel == 'blue':
             image, filenames, indices, frame_times, exposure = coadd_blue_frames(
-                blue_catalogs[site], target_time, frames_to_coadd, read_tiff_frame
+                blue_catalogs[site], target_time, frames_to_coadd['blue'], read_tiff_frame
             )
         else:
             image, filenames, indices, frame_times = coadd_closest_frames(site, channel, target_time)
@@ -823,7 +802,7 @@ if __name__ == "__main__":
         h5.create_dataset('gridlon', data=decgridlon.astype('f4'))
         h5.create_dataset('owner_site', data=owner_site)
         h5['owner_site'].attrs['description'] = (
-            'Fixed geometric camera owner; 0 means outside all red/green/blue footprints. '
+            'Fixed geometric camera owner; 0 means outside all red/green/blue footpoints. '
             'Ownership does not change when that camera has invalid data.'
         )
         combined = h5.create_group('combined')
@@ -912,8 +891,8 @@ if __name__ == "__main__":
                 h5.attrs['schema_version'] = '1.3'
                 h5['completed'][:] = False
                 h5.flush()
-                print('Added SigP/SigH datasets; recomputing existing time steps.')
             pending_jobs = []
+            cached_results = []
             cached_diagnostic = globals().get('diagnostic_result')
             for index, target_time in enumerate(target_times):
                 if bool(h5['completed'][index]):
@@ -928,18 +907,36 @@ if __name__ == "__main__":
                          or cached_diagnostic['combined'].get('sigp') is not None)
                 )
                 if use_cached:
-                    write_time_result(h5, index, {
+                    cached_results.append((index, {
                         'time': target_time,
                         'combined': combine_site_products(cached_diagnostic['sites']),
-                    })
+                    }))
                 else:
                     pending_jobs.append((index, target_time))
+            workers = min(timestamp_workers, len(pending_jobs))
+            completed_count = int(np.count_nonzero(h5['completed'][:]))
+            print(
+                f'Run: {start_datetime.isoformat()} to {end_datetime.isoformat()} UTC; '
+                f'cadence={step_seconds:g}s; workers={workers}; '
+                f'timestamps={len(target_times)}; already completed={completed_count}',
+                flush=True,
+            )
+
+            def save_completed_timestamp(index, result):
+                global completed_count
+                write_time_result(h5, index, result)
+                completed_count += 1
+                print(
+                    f'Completed [{completed_count}/{len(target_times)}] '
+                    f'{result["time"].isoformat()} UTC; '
+                    f'elapsed={time.perf_counter() - run_started:.1f}s',
+                    flush=True,
+                )
+
+            for index, result in cached_results:
+                save_completed_timestamp(index, result)
             if pending_jobs:
                 worker_state, worker_sources = snapshot_rgb_worker(globals())
-                workers = min(timestamp_workers, len(pending_jobs))
-                print(f'Processing {len(pending_jobs)} timestamps with {workers} worker process(es); sites run sequentially.', flush=True)
                 with closing(iter_rgb_series(worker_state, worker_sources, pending_jobs, workers)) as results:
                     for index, result in results:
-                        write_time_result(h5, index, result)
-                        print(f'Saved [{index + 1:03d}/{len(target_times):03d}] {result["time"].time()} UTC', flush=True)
-        print('Saved/resumed', output_file)
+                        save_completed_timestamp(index, result)

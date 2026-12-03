@@ -16,6 +16,40 @@ from asi_shared.background import physical_offsky_mask, estimate_scalar_backgrou
 
 
 class TestBlue(unittest.TestCase):
+    def test_nearest_blue_across_bvr_gap(self):
+        catalog = [
+            dict(path='before.tif', start=dt.datetime(2026, 2, 10, 9, 20, 0, 2000),
+                 count=3991, cadence=.901195),
+            dict(path='after.tif', start=dt.datetime(2026, 2, 10, 10, 20, 0, 6000),
+                 count=3991, cadence=.901195),
+        ]
+        for time, filename, index in [
+            ('10:19:55.500', 'before.tif', 3990),
+            ('10:19:56.400', 'before.tif', 3990),
+            ('10:19:57.300', 'before.tif', 3990),
+            ('10:19:58.200', 'after.tif', 0),
+            ('10:19:59.100', 'after.tif', 0),
+            ('10:20:00.000', 'after.tif', 0),
+            ('09:00:00.000', 'before.tif', 0),
+            ('12:00:00.000', 'after.tif', 3990),
+        ]:
+            with self.subTest(time=time):
+                read = Mock(return_value=np.ones((2, 2)))
+                result = coadd_blue_frames(
+                    catalog, dt.datetime.fromisoformat('2026-02-10T' + time), 1, read)
+                self.assertEqual(result[1:3], ([filename], [index]))
+                read.assert_called_once_with(filename, index)
+                stack = catalog[filename == 'after.tif']
+                self.assertEqual(result[3], [stack['start'] + dt.timedelta(
+                    seconds=index * stack['cadence'])])
+                self.assertEqual(result[4], .9)
+
+    def test_nearest_blue_requires_enough_frames(self):
+        read = Mock()
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            coadd_blue_frames([], dt.datetime(2026, 2, 10), 1, read)
+        read.assert_not_called()
+
     def test_rgb_background_relaxes_margin_without_using_sky(self):
         notebook = json.loads((Path(__file__).parents[1] / 'gneiss_rgb.ipynb').read_text())
         nodes = [node for cell in notebook['cells'] if cell['cell_type'] == 'code'
@@ -63,7 +97,7 @@ class TestBlue(unittest.TestCase):
             log.write_text(text.replace('Exposure(s) 0.123\n', ''))
             self.assertEqual(blue_stack_catalog(directory, '20260210')[0]['exposure'], .9)
             with self.assertRaisesRegex(ValueError, 'coverage'):
-                coadd_blue_frames(catalog, dt.datetime(2026, 2, 10, 11), 3, Mock())
+                coadd_blue_frames(catalog, dt.datetime(2026, 2, 10, 11), 4, Mock())
             log.write_text(text.replace('4278', '8446'))
             with self.assertRaisesRegex(ValueError, 'expected 4278'):
                 blue_stack_catalog(directory, '20260210')

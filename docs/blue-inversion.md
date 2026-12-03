@@ -6,7 +6,7 @@ Open `gneiss_rgb.ipynb` from the repository root, or run:
 gneiss-run --notebook gneiss_rgb.ipynb --executed-notebook outputs/gneiss-rgb-executed.ipynb
 ```
 
-The notebook uses `config.toml` for times, paths, and grid settings. It estimates Q from 427.8 nm brightness using `calculate_E0_Q_v2`, then estimates E0 from red/green at that Q. All three channel footprints must cover a pixel for its site to be eligible for fixed ownership. Invalid owner values remain missing. The original `gneiss.ipynb` remains the RG comparison workflow.
+The notebook uses `config.toml` for times, paths, and grid settings. It estimates Q from 427.8 nm brightness using `calculate_E0_Q_v2`, then estimates E0 from red/green at that Q. All three channel footpoints must cover a pixel for its site to be eligible for fixed ownership. Invalid owner values remain missing. The original `gneiss.ipynb` remains the RG comparison workflow.
 
 Blue brightness is `(mean counts - background) / exposure_seconds * factor`, using factors ARV=100, VEE=40, BVR=10. These factors are stored in the shared calibration module under the exposure-normalized convention, R s/count. Exposure and frame cadence are separate quantities read from the acquisition logs. A three-frame mean is divided by one frame's exposure, not three times the exposure. No blue dark-frame subtraction is applied. Off-sky background estimation and wavelet denoising remain enabled.
 
@@ -18,7 +18,7 @@ The notebook uses the available blue starmaps:
 
 Blue emission is mapped from 107 km to the common 110 km layer.
 
-Blue stacks are discovered under `image_root/blue/<site>` with same-stem `.log` files. Logs supply Date, TimeStart, ImageCadence(s), Exposure(s), NumberOfImages, and Filter(Ang). The loader requires 4278 A and verifies the TIFF page count. The user verified that ARV THA observes 4278 A despite a stale 7774-A label. The notebook allows that exact mismatch for ARV only and records reported and verified wavelengths. BVR ARI and VEE must report 4278 A. Missing maps, other wavelength mismatches, and insufficient temporal coverage produce errors rather than an RG fallback.
+Blue stacks are discovered under `image_root/blue/<site>` with same-stem `.log` files. Logs supply Date, TimeStart, ImageCadence(s), Exposure(s), NumberOfImages, and Filter(Ang). The loader requires 4278 A and verifies the TIFF page count. The user verified that ARV THA observes 4278 A despite a stale 7774-A label. The notebook allows that exact mismatch for ARV only and records reported and verified wavelengths. BVR ARI and VEE must report 4278 A. Blue selection uses the nearest available frames without a time-distance cutoff, including across acquisition gaps and outside the catalog time range. Original acquisition timestamps remain in the returned frame metadata. Missing maps, other wavelength mismatches, and too few available frames still produce errors rather than an RG fallback.
 
 Outputs use `gneiss_rgb_..._fixed_ownership.h5`; the file records blue input timing/exposure and calibration. Resuming with changed blue inputs or calibration is rejected. Outputs made with the earlier dark-frame subtraction also require a new output file or explicit recomputation with `overwrite_output=True`. A reduced-grid diagnostic check is distinct from validating a full mission inversion.
 

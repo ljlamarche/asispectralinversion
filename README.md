@@ -42,6 +42,29 @@ The notebook uses the same `config.toml`; no absolute user paths or sibling
 overridden with `ASI_IMAGE_ROOT`, `ASI_STARMAP_ROOT`, `ASI_GLOW_ROOT`,
 `ASI_OUTPUT_ROOT`, and `ASI_TRAJECTORY_ROOT`.
 
+### Red/green GNEISS inversion
+
+Run `python gneiss_rg.py`, or submit `sbatch run_rg_inversion.sh` on Discovery.
+The launcher defaults to `$HOME/.conda/envs/gneiss-rg/bin/python`; override
+`PYTHON_BIN` to use another environment with the project's `gneiss` dependencies.
+For example, locally: `PYTHON_BIN=/Users/anniepflaum/lab317/.venv/bin/python bash run_rg_inversion.sh`.
+
+The script uses `config.toml` beside it (or `ASISPECTRAL_CONFIG`) and the same RG
+solver as `gneiss_rg.ipynb`, skipping plots and diagnostic scans. It uses the
+current VEE starmaps, the nearest red frame and three nearest green frames across TIFF stacks,
+shared background/calibration policies, and the
+shared TIFF page-count cache. Blue images and blue starmaps are not required.
+`[gneiss].timestamp_workers` controls separate timestamp processes; only the
+parent writes HDF5. RG retains independent site inversions and `ownership_count`.
+
+Outputs are named `gneiss_rg_*_fixed_ownership.h5` and store `time_utc` with
+microseconds and a `Z` suffix. Compatible completed timestamps are skipped. Outputs from the former single-stack
+selectors are automatically recomputed on resume;
+old or incompatible processing settings, timestamps, ownership, or coordinates
+are rejected. To recompute, choose a fresh `ASI_OUTPUT_ROOT` or explicitly set
+`overwrite_output=True` in the script/notebook. Keep their processing functions
+in sync; `tests/test_rg_series.py` checks parity and worker/output behavior.
+
 ### Three-color GNEISS inversion
 
 Run the RGB notebook to use calibrated blue brightness for Q and red/green for E0:
